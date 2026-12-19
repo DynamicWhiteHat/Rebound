@@ -3,6 +3,7 @@ import glob
 from collections import deque
 import numpy as np
 import pandas as pd
+from scipy.special import factorial
 from scipy.stats import mode
 from scipy.fft import rfftfreq, rfft
 from scipy.signal import find_peaks
@@ -62,6 +63,8 @@ for file_path in file_list:
     prev_rms = 0  
 
     recent_peaks = deque(maxlen=8)
+
+    print(f"Processing file: {file_path} | Patient ID: {patient_id} | Trial Type: {trial_type}")
     
     for i in range(0, len(sEMG) - window_size+1, step):
         end = i + window_size
@@ -77,8 +80,8 @@ for file_path in file_list:
         if 2 in window_labels:
             label = 2
         else:
-            mode_result = mode(classification[i:end], keepdims=False)
-            label = int(np.asarray(mode_result.mode).item()) if hasattr(mode_result, 'mode') else int(mode_result)
+            vals, counts_arr = np.unique(window_labels, return_counts=True)
+            label = int(vals[np.argmax(counts_arr)])
         
         # RMS
         rms = np.sqrt(np.mean(window**2))
@@ -163,6 +166,27 @@ for file_path in file_list:
         else:
             prev_peak_ratio = 1.0
 
+        # Update 10/12: Include permutation entropy and band power
+        
+        low_mask = (freqs >= 10) & (freqs <= 50)
+        high_mask = (freqs >= 100) & (freqs <= 400)
+
+        # Band power is basically the ratio of the sum of the FFT magnitudes in the high frequency band to the low frequency band
+        low_power = np.sum(fft[low_mask]) if np.any(low_mask) else 0
+        high_power = np.sum(fft[high_mask]) if np.any(high_mask) else 0
+
+        band_power_ratio = low_power / (high_power + 1e-9)
+
+        # Permutation entropy
+        #perm_entropy = permutation_entropy(window)
+
+        # Try spectral entropy instead of permutation entropy
+        p = fft**2
+        p = p/(p.sum()+1e-12)
+        spectral_entropy = -np.sum(p*np.log2(p+1e-12))/np.log2(len(p))
+
+
+
         all_features.append({
             'id': patient_id,
             'trial_type': trial_type,
@@ -181,6 +205,8 @@ for file_path in file_list:
             'BurstCountLong': burst_count2,
             'PeakFalloff': peak_falloff,
             'SpikeHelper': prev_peak_ratio,
+            'BandPowerRatio': band_power_ratio,
+            'SpectralEntropy': spectral_entropy,
             'label': label
         })
 

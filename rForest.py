@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, confusion_matrix, ConfusionMatrixDisplay, f1_score, classification_report
 from sklearn.model_selection import GroupKFold
+from scipy.ndimage import median_filter
 
 # Utilities
 import os
@@ -16,7 +17,7 @@ data = pd.read_csv("final_master.csv")
 label_map = {0: 0, 1: 1, 2: 2, 3: 0, 4: 0}
 data['label'] = data['label'].map(label_map)
 
-x = data.drop(columns=["id", "label", "trial_type"], errors='ignore')
+x = data.drop(columns=["id", "label", "trial_type", "BurstCount", "ZCR", "SpikeHelper", "MedianFreq"], errors='ignore')
 y = data["label"]
 groups = data["id"]
 
@@ -49,6 +50,9 @@ for fold, (train_idx, test_idx) in enumerate(gkf.split(x, y, groups=groups)):
     
     # Evaluate
     y_pred = rf.predict(x_test)
+
+    y_pred = median_filter(y_pred, size=5)
+
     true_labels.extend(y_test)
     predicted_labels.extend(y_pred)
     
