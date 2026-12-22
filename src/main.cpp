@@ -22,6 +22,13 @@ extern "C"
 // ADS1292
 #define ADS1292_CS_PIN 6
 #define ADS1292_DRDY_PIN 5
+static float adsGain = 6.0f;         // change to 1.0f when you use 0x10
+static const float ADS_VREF = 2.42f; // internal reference (VREF_4V = 0 in CONFIG2)
+
+static inline float countsToMicrovolts(int32_t counts)
+{
+  return counts * (2.0f * ADS_VREF / (adsGain * 16777216.0f)) * 1e6f;
+}
 
 // AD5940
 #define AD5940_CS_PIN 10
@@ -55,12 +62,14 @@ void setup()
   Serial.println("Initializing ADS1292...");
   sEMG.begin(SharedSPI);
 
-  Serial.println("Initializing AD5940...");
-  AD5940(SharedSPI, AD5940_CS_PIN, AD5940_INT_PIN);
-  AD5940PlatformCfg();
-  AD5940BIAStructInit();
-  AppBIAInit(AppBuff, APPBUFF_SIZE);
-  AppBIACtrl(BIACTRL_START, 0);
+  // Serial.println("Initializing AD5940...");
+  pinMode(AD5940_CS_PIN, OUTPUT);
+  digitalWrite(AD5940_CS_PIN, HIGH);
+  // AD5940(SharedSPI, AD5940_CS_PIN, AD5940_INT_PIN);
+  // AD5940PlatformCfg();
+  // AD5940BIAStructInit();
+  // AppBIAInit(AppBuff, APPBUFF_SIZE);
+  // AppBIACtrl(BIACTRL_START, 0);
 
   Serial.println("Reading ADS1292 Chip ID...");
   uint8_t chipId = sEMG.readReg(ADS_REG_ID);
@@ -75,9 +84,28 @@ void setup()
     Serial.println("Warning: Chip ID does not match the ADS1292 family signature.");
   }
 
-  sEMG.writeReg(ADS_REG_CONFIG1, 0x00);
-  sEMG.writeReg(ADS_REG_CONFIG2, 0xA0);
-  sEMG.beginChannel2();
+  sEMG.sdatac();
+  delayMicroseconds(20);
+
+  sEMG.writeReg(ADS_REG_CONFIG2, 0xA0); // Signal types
+  sEMG.writeReg(ADS_REG_CONFIG1, 0x02); // ADS sampling rate
+
+  sEMG.writeReg(ADS_REG_CH1SET, 0x01); // Channel 1 settings
+  sEMG.writeReg(ADS_REG_CH2SET, 0x00); // Channel 2 settings
+
+  sEMG.writeReg(ADS_REG_RLD_SENS, 0x2C); // RLD Settings
+  
+
+  delay(10);
+
+  Serial.println("Register readback:");
+
+  Serial.printf("CONFIG1: %02X\n", sEMG.readReg(ADS_REG_CONFIG1));
+  Serial.printf("CONFIG2: %02X\n", sEMG.readReg(ADS_REG_CONFIG2));
+  Serial.printf("CH1SET:  %02X\n", sEMG.readReg(ADS_REG_CH1SET));
+  Serial.printf("CH2SET:  %02X\n", sEMG.readReg(ADS_REG_CH2SET));
+  Serial.printf("RLD:     %02X\n", sEMG.readReg(ADS_REG_RLD_SENS));
+
   sEMG.start();
   delay(1);
   sEMG.rdatac();
@@ -88,13 +116,13 @@ void setup()
 void loop()
 {
 
-  if (AD5940_GetMCUIntFlag())
-  {
-    AD5940_ClrMCUIntFlag();
-    uint32_t count = APPBUFF_SIZE;
-    AppBIAISR(AppBuff, &count);
-    BIAShowResult(AppBuff, count);
-  }
+  // if (AD5940_GetMCUIntFlag())
+  // {
+  //   AD5940_ClrMCUIntFlag();
+  //   uint32_t count = APPBUFF_SIZE;
+  //   AppBIAISR(AppBuff, &count);
+  //   BIAShowResult(AppBuff, count);
+  // }
 
   if (sEMGDataReady)
   {
@@ -103,7 +131,10 @@ void loop()
     int32_t ch1, ch2;
     if (sEMG.readECG(&status, &ch1, &ch2))
     {
-      Serial.printf("Status: 0x%06X, Channel 1: %d, Channel 2: %d\n", status, ch1, ch2);
+      //Serial.printf("Status: 0x%06X, Ch1: %d (%.1f uV), Ch2: %d (%.1f uV)\n", status, ch1, countsToMicrovolts(ch1), ch2, countsToMicrovolts(ch2));
+      Serial.print(countsToMicrovolts(ch1));
+      Serial.print('\t');
+      Serial.println(countsToMicrovolts(ch2));
     }
     else
     {

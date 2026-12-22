@@ -22,6 +22,7 @@
 #define ADS_REG_LOFF    0x03
 #define ADS_REG_CH1SET  0x04
 #define ADS_REG_CH2SET  0x05
+#define ADS_REG_RLD_SENS 0x06
 
 class ads1292 {
 

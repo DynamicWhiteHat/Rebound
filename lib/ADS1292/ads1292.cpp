@@ -2,7 +2,7 @@
 
 ads1292::ads1292(uint8_t csPin) {
   _csPin = csPin;
-  _spiSettings = SPISettings(1000000, MSBFIRST, SPI_MODE1);
+  _spiSettings = SPISettings(100000, MSBFIRST, SPI_MODE1);
 }
 
 void ads1292::begin(SPIClass &spiBus) {
