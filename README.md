@@ -14,6 +14,7 @@ Low-Cost Dysphagia Patch for Post-Stroke Patients
 - 1K current limiting resistor and 15nF isolation capacitor on AD5940 current injection pin
 - 470nF isolation capacitors on AD5940 read pins
 - 2x TPD4E001 for ESD protection
+- *Unofficially* conforms to IEC 60601-2-40 
 
 ## Image Gallery:
 <table align="center">
