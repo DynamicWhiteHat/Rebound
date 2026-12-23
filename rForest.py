@@ -14,10 +14,11 @@ import os
 from datetime import datetime
 
 data = pd.read_csv("final_master.csv")
+data = data[~data["id"].isin(["P9", "P10", "P11"])].reset_index(drop=True)
 label_map = {0: 0, 1: 1, 2: 2, 3: 0, 4: 0}
 data['label'] = data['label'].map(label_map)
 
-x = data.drop(columns=["id", "label", "trial_type", "BurstCount", "ZCR", "SpikeHelper", "MedianFreq"], errors='ignore')
+x = data.drop(columns=["id", "label", "trial_type", "BurstCount", "ZCR", "SpikeHelper", "MedianFreq", "file"], errors='ignore')
 y = data["label"]
 groups = data["id"]
 

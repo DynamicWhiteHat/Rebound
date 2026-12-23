@@ -4,7 +4,8 @@ from sklearn.model_selection import GroupKFold, RandomizedSearchCV
 import pandas as pd
 
 data = pd.read_csv("final_master.csv")
-x = data.drop(columns=["id", "label", "trial_type"], errors='ignore')
+data = data[~data["id"].isin(["P9", "P10", "P11"])].reset_index(drop=True)
+x = data.drop(columns=["id", "label", "trial_type", "file"], errors='ignore')
 y = data["label"]
 groups = data["id"]
 

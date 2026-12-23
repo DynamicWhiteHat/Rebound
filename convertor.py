@@ -8,6 +8,7 @@ from scipy.stats import mode
 from scipy.fft import rfftfreq, rfft
 from scipy.signal import find_peaks
 from scipy.signal import correlate
+from scipy.signal import butter, iirnotch, sosfilt, tf2sos
 
 # 1. Setup Parameters
 fs = 2000
@@ -26,12 +27,33 @@ max_period_s = 1.5
 all_features = []
 
 file_patterns = [
-    "Data/P*_S*/*_swallow_water.csv",
-    "Data/P*_S*/*_swallow_banana.csv",
-    "Data/P*_S*/*_swallow_dry.csv",
-    "Data/P*_S*/*_cough.csv",
-    "Data/P*_S*/*_speech.csv"
+    "Data/Raw/P*_S*/*_swallow_water*.csv",
+    "Data/Raw/P*_S*/*_swallow_banana*.csv",
+    "Data/Raw/P*_S*/*_swallow_dry*.csv",
+    "Data/Raw/P*_S*/*_cough.csv",
+    "Data/Raw/P*_S*/*_speech.csv"
+
 ]
+
+# Update 12/22/26: Switch to Raw files and run our own bandpass filter
+def clean(x, mains, fs=2000):
+    bp = butter(4, [20, 450], 'bandpass', fs=fs, output='sos')
+    notch = tf2sos(*iirnotch(mains, 30, fs=fs))
+    return sosfilt(notch, sosfilt(bp, x))
+
+def find_baseline(file_path):
+    folder = os.path.dirname(file_path)
+    for name in ("00_baseline.csv", "00_baselineMeasure.csv"):
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            return path
+    raise FileNotFoundError(f"No baseline file in {folder}")
+
+def baseline_scale(path):
+    base = pd.read_csv(path).iloc[:, 0].interpolate(limit_direction='both').to_numpy()
+    x = clean(base, 50)[fs:]
+    chunks = x[:len(x) // 400 * 400].reshape(-1, 400)
+    return np.median(np.sqrt(np.mean(chunks**2, axis=1)))
 
 # Combine files
 file_list = []
@@ -59,6 +81,11 @@ for file_path in file_list:
     if not np.isfinite(sEMG).all():
         sEMG = pd.Series(sEMG).interpolate(limit_direction='both').to_numpy()
     classification = data.iloc[:, 5].to_numpy()
+
+    baseline_path = find_baseline(file_path)
+    scale = 0.002 #baseline_scale(baseline_path)
+    print(folder_name, os.path.basename(baseline_path), scale)
+    sEMG = clean(sEMG, 50) / scale
     
     prev_rms = 0  
 
@@ -109,11 +136,11 @@ for file_path in file_list:
             median_freq = 0
 
         # UPDATE: Include max amplitude + burst count + max onset slope + rms delta
-        clean = np.abs(window)
-        envelope = np.convolve(clean, np.ones(envelope_rate)/envelope_rate, mode='same')
+        rectified = np.abs(window)
+        envelope = np.convolve(rectified, np.ones(envelope_rate)/envelope_rate, mode='same')
         peaks = find_peaks(envelope, prominence=np.max(envelope)*0.3)
         burst_count = len(peaks[0])
-        max_amplitude = np.max(clean)
+        max_amplitude = np.max(rectified)
         
 
         # Slope from point 0 to the max amplitude point
@@ -123,7 +150,7 @@ for file_path in file_list:
         prev_rms = rms
 
         # Next update: Include Willison Amplitude
-        wamp_threshold = 0.05 * np.max(np.abs(sEMG[0:len(sEMG)//10]))
+        wamp_threshold = 1.0 # 0.05 * np.max(np.abs(sEMG[0:len(sEMG)//10]))
         willison_amplitude = np.sum(np.abs(np.diff(window)) >= wamp_threshold)
 
         # Next next update: Long window features
@@ -207,7 +234,8 @@ for file_path in file_list:
             'SpikeHelper': prev_peak_ratio,
             'BandPowerRatio': band_power_ratio,
             'SpectralEntropy': spectral_entropy,
-            'label': label
+            'label': label,
+            'file': file_path
         })
 
 # Save master file
