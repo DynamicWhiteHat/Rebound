@@ -23,24 +23,25 @@
 #include <SPI.h>
 #include "ESP32Port.h"
 
-extern "C" {
-  #include "ad5940.h"   // pulls in ad5940lib's type defs + function declarations
+extern "C"
+{
+#include "ad5940.h" // pulls in ad5940lib's type defs + function declarations
 }
 
 /* ---------------------------------------------------------------------
  * Pin assignments - set via the AD5940() init call below, not #define,
  * so they can be reconfigured at runtime if needed.
  * ------------------------------------------------------------------- */
-static int AD5940_CS_PIN;    // chip select (active low) - unique to the AD5940
-static int AD5940_INT_PIN;   // AD5940 interrupt-out pin -> ESP32 input
+static int AD5940_CS_PIN;  // chip select (active low) - unique to the AD5940
+static int AD5940_INT_PIN; // AD5940 interrupt-out pin -> ESP32 input
 
 // AD5940 datasheet allows SCLK up to ~16 MHz; start conservative (1-4 MHz)
 // until wiring/signal integrity is confirmed on a scope.
-#define AD5940_SPI_CLOCK_HZ   4000000
+#define AD5940_SPI_CLOCK_HZ 4000000
 
 // TODO: confirm SPI mode against the AD5940 datasheet's clock
 // polarity/phase spec.
-#define AD5940_SPI_MODE       SPI_MODE0
+#define AD5940_SPI_MODE SPI_MODE0
 
 // Bus is now owned by main.cpp and shared with any other SPI device
 // (e.g. the ADS1292) on the same physical lines. We only keep a pointer
@@ -51,7 +52,8 @@ static SPIClass *AD5940_SPI = nullptr;
  * AD5940_GetMCUIntFlag() / AD5940_ClrMCUIntFlag() */
 static volatile bool ad5940_int_flag = false;
 
-static void IRAM_ATTR AD5940_ISR() {
+static void IRAM_ATTR AD5940_ISR()
+{
   ad5940_int_flag = true;
 }
 
@@ -61,10 +63,11 @@ static void IRAM_ATTR AD5940_ISR() {
  * with the ADS1292). This only sets up what's unique to the AD5940: its
  * own CS pin and its interrupt pin.
  * ------------------------------------------------------------------- */
-void AD5940(SPIClass &spiBus, uint8_t cs, uint8_t int_pin) {
-  AD5940_SPI      = &spiBus;
-  AD5940_CS_PIN   = cs;
-  AD5940_INT_PIN  = int_pin;
+void AD5940(SPIClass &spiBus, uint8_t cs, uint8_t int_pin)
+{
+  AD5940_SPI = &spiBus;
+  AD5940_CS_PIN = cs;
+  AD5940_INT_PIN = int_pin;
 
   // Call standard ADI resource init
   AD5940_MCUResourceInit(NULL);
@@ -75,7 +78,8 @@ void AD5940(SPIClass &spiBus, uint8_t cs, uint8_t int_pin) {
  * unless you've already set AD5940_SPI/AD5940_CS_PIN/AD5940_INT_PIN
  * yourself.
  * ------------------------------------------------------------------- */
-extern "C" uint32_t AD5940_MCUResourceInit(void *pCfg) {
+extern "C" uint32_t AD5940_MCUResourceInit(void *pCfg)
+{
   (void)pCfg;
 
   pinMode(AD5940_CS_PIN, OUTPUT);
@@ -100,11 +104,13 @@ extern "C" uint32_t AD5940_MCUResourceInit(void *pCfg) {
 /* ---------------------------------------------------------------------
  * Chip select control
  * ------------------------------------------------------------------- */
-extern "C" void AD5940_CsClr(void) {
+extern "C" void AD5940_CsClr(void)
+{
   digitalWrite(AD5940_CS_PIN, LOW);
 }
 
-extern "C" void AD5940_CsSet(void) {
+extern "C" void AD5940_CsSet(void)
+{
   digitalWrite(AD5940_CS_PIN, HIGH);
 }
 
@@ -114,18 +120,21 @@ extern "C" void AD5940_CsSet(void) {
  * nothing; the chip is only ever soft-configured via
  * AD5940_Initialize()'s register writes.
  * ------------------------------------------------------------------- */
-extern "C" void AD5940_RstClr(void) {
+extern "C" void AD5940_RstClr(void)
+{
   // No HW reset pin wired.
 }
 
-extern "C" void AD5940_RstSet(void) {
+extern "C" void AD5940_RstSet(void)
+{
   // No HW reset pin wired.
 }
 
 /* ---------------------------------------------------------------------
  * Delay - driver calls this with a count in 10us units
  * ------------------------------------------------------------------- */
-extern "C" void AD5940_Delay10us(uint32_t time) {
+extern "C" void AD5940_Delay10us(uint32_t time)
+{
   delayMicroseconds(time * 10);
 }
 
@@ -137,15 +146,25 @@ extern "C" void AD5940_Delay10us(uint32_t time) {
  * since a single register access is often more than one byte-transfer
  * call and must stay inside one continuous CS-low window.
  * ------------------------------------------------------------------- */
-extern "C" void AD5940_ReadWriteNBytes(unsigned char *pSendBuffer,
-                                        unsigned char *pRecvBuff,
-                                        unsigned long length) {
-  AD5940_SPI->beginTransaction(SPISettings(AD5940_SPI_CLOCK_HZ, MSBFIRST, AD5940_SPI_MODE));
+extern "C" void AD5940_ReadWriteNBytes(
+    unsigned char *pSendBuffer,
+    unsigned char *pRecvBuff,
+    unsigned long length)
+{
 
-  for (unsigned long i = 0; i < length; i++) {
+  if (AD5940_SPI == nullptr)
+  {
+    return;
+  }
+
+  AD5940_SPI->beginTransaction(
+      SPISettings(AD5940_SPI_CLOCK_HZ, MSBFIRST, AD5940_SPI_MODE));
+  for (unsigned long i = 0; i < length; i++)
+  {
     uint8_t outByte = pSendBuffer ? pSendBuffer[i] : 0x00;
     uint8_t inByte = AD5940_SPI->transfer(outByte);
-    if (pRecvBuff) {
+    if (pRecvBuff)
+    {
       pRecvBuff[i] = inByte;
     }
   }
@@ -157,11 +176,13 @@ extern "C" void AD5940_ReadWriteNBytes(unsigned char *pSendBuffer,
  * Interrupt flag helpers - the generic driver polls these instead of
  * touching the ISR or pin directly.
  * ------------------------------------------------------------------- */
-extern "C" uint32_t AD5940_GetMCUIntFlag(void) {
+extern "C" uint32_t AD5940_GetMCUIntFlag(void)
+{
   return ad5940_int_flag ? 1 : 0;
 }
 
-extern "C" uint32_t AD5940_ClrMCUIntFlag(void) {
+extern "C" uint32_t AD5940_ClrMCUIntFlag(void)
+{
   ad5940_int_flag = false;
   return 1;
 }

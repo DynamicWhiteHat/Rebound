@@ -625,7 +625,7 @@ static AD5940Err AppBIADataProcess(int32_t * const pData, uint32_t *pDataCount)
   
     
   }
-  *pDataCount = ImpResCount; 
+  *pDataCount = ImpResCount * 5;
   /* Calculate next frequency point */
   if(AppBIACfg.SweepCfg.SweepEn == bTRUE)
   {
@@ -650,7 +650,7 @@ AD5940Err AppBIAISR(void *pBuff, uint32_t *pCount)
     return AD5940ERR_APPERROR;
   if(AD5940_WakeUp(10) > 10)  /* Wakup AFE by read register, read 10 times at most */
     return AD5940ERR_WAKEUP;  /* Wakeup Failed */
-
+  *pCount = 0;
   if(AD5940_INTCTestFlag(AFEINTC_0, AFEINTSRC_DATAFIFOTHRESH) == bTRUE)
   {
     /* Now there should be 4 data in FIFO */

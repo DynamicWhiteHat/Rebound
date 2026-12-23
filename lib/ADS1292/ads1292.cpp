@@ -125,29 +125,20 @@ void ads1292::beginChannel2() {
 }
 
 bool ads1292::readECG(uint32_t *status, int32_t *ch1, int32_t *ch2) {
-  _spi->beginTransaction(_spiSettings);
+  uint8_t tx[9] = {0}, rx[9] = {0};
+
+  _spi->beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE1));
   digitalWrite(_csPin, LOW);
-
-  uint8_t s1 = _spi->transfer(0x00);
-  uint8_t s2 = _spi->transfer(0x00);
-  uint8_t s3 = _spi->transfer(0x00);
-  *status = ((uint32_t)s1 << 16) | ((uint32_t)s2 << 8) | s3;
-
-  uint8_t c1_1 = _spi->transfer(0x00);
-  uint8_t c1_2 = _spi->transfer(0x00);
-  uint8_t c1_3 = _spi->transfer(0x00);
-  int32_t val1 = ((int32_t)c1_1 << 16) | ((int32_t)c1_2 << 8) | c1_3;
-  if (val1 & 0x00800000) val1 |= 0xFF000000; 
-  *ch1 = val1;
-
-  uint8_t c2_1 = _spi->transfer(0x00);
-  uint8_t c2_2 = _spi->transfer(0x00);
-  uint8_t c2_3 = _spi->transfer(0x00);
-  int32_t val2 = ((int32_t)c2_1 << 16) | ((int32_t)c2_2 << 8) | c2_3;
-  if (val2 & 0x00800000) val2 |= 0xFF000000;
-  *ch2 = val2;
-
+  _spi->transferBytes(tx, rx, 9);
+  delayMicroseconds(3);   // chip needs a short pause before CS goes high
   digitalWrite(_csPin, HIGH);
   _spi->endTransaction();
+
+  auto to24 = [&](int i) {
+    return ((uint32_t)rx[i] << 16) | ((uint32_t)rx[i + 1] << 8) | rx[i + 2];
+  };
+  *status = to24(0);
+  *ch1 = (int32_t)(to24(3) << 8) >> 8;   // sign-extend 24 bits
+  *ch2 = (int32_t)(to24(6) << 8) >> 8;
   return true;
 }
